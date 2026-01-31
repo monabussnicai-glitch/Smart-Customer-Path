@@ -1,0 +1,86 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "path": "smart-client-webhook",
+        "httpMethod": "POST",
+        "responseMode": "lastNode"
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "sheetId": "<GOOGLE_SHEET_ID>",
+        "range": "FormResponses!A1:Z",
+        "options": { "valueInputMode": "RAW" }
+      },
+      "name": "Save Client Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "values": [
+          {
+            "name": "clientData",
+            "value": "={{ $json }}"
+          },
+          {
+            "name": "prompt",
+            "value": "انت مستشار ذكي: صنف العميل الى (مبتدئ، مشروع قائم، يبحث عن أفكار جديدة) واعط كل حالة خطوات عملية مفصلة حسب الأقسام: التسويق، المبيعات، الانتاج، المالية، الموارد البشرية. أرسل تقرير واضح وجاهز للعميل."
+          }
+        ]
+      },
+      "name": "Prepare Data for ChatGPT",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "jsonParameters": true,
+        "bodyParametersJson": "={\n  \"model\": \"gpt-5-mini\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"أنت مستشار ذكي لإدارة المشاريع. صنف العميل حسب البيانات وأرسل تقرير مفصل لكل حالة\"},\n    {\"role\": \"user\", \"content\": $json.prompt + '\\n\\n' + JSON.stringify($json.clientData)}\n  ]\n}"
+      },
+      "name": "Send to ChatGPT",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "sheetId": "<GOOGLE_SHEET_ID>",
+        "range": "ChatGPTResponses!A1",
+        "valueInputMode": "RAW"
+      },
+      "name": "Save ChatGPT Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "your-email@example.com",
+        "toEmail": "={{$json.clientEmail}}",
+        "subject": "تقرير استشارة مشروعك",
+        "text": "={{ $json['choices'][0]['message']['content'] }}",
+        "html": "={{ $json['choices'][0]['message']['content'] }}"
+      },
+      "name": "Send Email to Client",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [1500, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": { "main": [[{ "node": "Save Client Data", "type": "main", "index": 0 }]] },
+    "Save Client Data": { "main": [[{ "node": "Prepare Data for ChatGPT", "type": "main", "index": 0 }]] },
+    "Prepare Data for ChatGPT": { "main": [[{ "node": "Send to ChatGPT", "type": "main", "index": 0 }]] },
+    "Send to ChatGPT": { "main": [[{ "node": "Save ChatGPT Report", "type": "main", "index": 0 }, { "node": "Send Email to Client", "type": "main", "index": 0 }]] }
+  }
+}
